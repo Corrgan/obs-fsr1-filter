@@ -31,6 +31,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "output_size.h"
 #include "nis_coef.h"
 
 /* Ein Rechen-Pass von FSRCNNX (Tabellen aus tools/gen_fsrcnnx.py) */
@@ -561,11 +562,7 @@ static void log_state(struct fsr1_filter *f)
 
 static inline uint32_t clamp_dim(double v)
 {
-	if (v < 2.0)
-		return 2;
-	if (v > (double)MAX_OUTPUT_DIMENSION)
-		return MAX_OUTPUT_DIMENSION;
-	return (uint32_t)(v + 0.5);
+	return fsr_clamp_dim(v, MAX_OUTPUT_DIMENSION);
 }
 
 static void fsr1_tick(void *data, float seconds)
@@ -594,9 +591,7 @@ static void fsr1_tick(void *data, float seconds)
 		f->out_w = clamp_dim((double)f->custom_w);
 		f->out_h = clamp_dim((double)f->custom_h);
 	} else {
-		double factor = f->factor < 1.0 ? 1.0 : f->factor;
-		f->out_w = clamp_dim((double)w * factor);
-		f->out_h = clamp_dim((double)h * factor);
+		fsr_output_size(w, h, f->factor, MAX_OUTPUT_DIMENSION, &f->out_w, &f->out_h);
 	}
 
 	f->valid = f->effect && f->easu_target;
