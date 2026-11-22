@@ -117,6 +117,7 @@ struct fsrcnnx_net {
 	int agg_in;
 
 	bool tried; /* Laden versucht (bei Fehler nicht jedes Bild erneut) */
+	bool failed; /* Render schlug fehl (z. B. Grafikspeicher): bis zur nächsten Einstellungsänderung FSR 1 */
 	gs_effect_t *effect;
 	gs_eparam_t *p_image;
 	gs_eparam_t *p_t[FSRCNNX_MAX_INPUTS];
@@ -198,6 +199,7 @@ struct fsr1_filter {
 	bool warned_sgsr_range;
 	bool warned_no_fsrcnnx;
 	bool warned_fsrcnnx_range;
+	bool warned_render_fail;
 
 	/* Zuletzt ins Log geschriebener Zustand (nur bei Änderung neu loggen) */
 	bool logged;
@@ -259,6 +261,11 @@ static void fsr1_update(void *data, obs_data_t *settings)
 	f->denoise = obs_data_get_bool(settings, S_DENOISE);
 	f->nis_sharpness = obs_data_get_double(settings, S_NIS_SHARPNESS);
 	f->sgsr_sharpness = obs_data_get_double(settings, S_SGSR_SHARPNESS);
+
+	/* Nach einer Änderung erneut versuchen, was vorher fehlschlug */
+	f->fsrcnnx.failed = false;
+	f->fsrcnnx_hq.failed = false;
+	f->warned_render_fail = false;
 }
 
 /* Gibt alles eines FSRCNNX-Netzes frei (im Grafikkontext); tried bleibt erhalten. */
@@ -666,7 +673,9 @@ static void fsr1_tick(void *data, float seconds)
 		}
 		/* Das Netz rechnet auf 2x; das Zwischenbild muss in eine Textur passen. */
 		bool fits = 2 * f->in_w <= MAX_OUTPUT_DIMENSION && 2 * f->in_h <= MAX_OUTPUT_DIMENSION;
-		if (!n->effect) {
+		if (n->failed) {
+			/* schon geloggt in render_failed() */
+		} else if (!n->effect) {
 			if (!f->warned_no_fsrcnnx) {
 				blog(LOG_WARNING, "[obs-fsr1-filter] FSRCNNX nicht verfügbar, verwende FSR 1");
 				f->warned_no_fsrcnnx = true;
@@ -690,6 +699,34 @@ static void fsr1_tick(void *data, float seconds)
 /* ---------------------------------------------------------------------- */
 /* FSR 1: Pass 1 = EASU in ein Zwischenziel, Pass 2 = RCAS in die Ausgabe    */
 /* ---------------------------------------------------------------------- */
+/* Fehler mitten im Render: einmal loggen; das Bild dieses Frames zeichnet der Aufrufer
+ * unverändert (bilinear) statt gar nichts, damit die Quelle nicht verschwindet. */
+static void render_failed(struct fsr1_filter *f, const char *what)
+{
+	if (!f->warned_render_fail) {
+		blog(LOG_WARNING,
+		     "[obs-fsr1-filter] %s fehlgeschlagen (%ux%u -> %ux%u, Grafikspeicher?), "
+		     "zeige die Quelle ohne Hochskalierung bzw. falle auf FSR 1 zurück",
+		     what, f->in_w, f->in_h, f->out_w, f->out_h);
+		f->warned_render_fail = true;
+	}
+}
+
+/* Textur mit dem Standard-Effect auf Ausgabegröße zeichnen (Notbild) */
+static void draw_plain(gs_texture_t *tex, uint32_t w, uint32_t h)
+{
+	gs_effect_t *e = obs_get_base_effect(OBS_EFFECT_DEFAULT);
+	gs_eparam_t *img = gs_effect_get_param_by_name(e, "image");
+	if (!tex || !img)
+		return;
+	gs_effect_set_texture(img, tex);
+	gs_blend_state_push();
+	gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
+	while (gs_effect_loop(e, "Draw"))
+		gs_draw_sprite(tex, 0, w, h);
+	gs_blend_state_pop();
+}
+
 static void render_fsr1(struct fsr1_filter *f)
 {
 	struct vec2 in_size;
@@ -741,15 +778,24 @@ static void render_fsr1(struct fsr1_filter *f)
 	}
 
 	gs_texture_t *easu_tex = easu_ok ? gs_texrender_get_texture(f->easu_target) : NULL;
-	if (!easu_tex)
+	if (!easu_tex) {
+		/* Quelle unverändert (bilinear) auf Ausgabegröße zeichnen statt nichts */
+		render_failed(f, "FSR 1 (EASU)");
+		if (!easu_ok)
+			obs_source_process_filter_end(f->context, obs_get_base_effect(OBS_EFFECT_DEFAULT), f->out_w,
+						      f->out_h);
 		return;
+	}
 
 	/*
 	 * Pass 2: RCAS direkt in das Ausgabeziel des Filters.
 	 */
 	gs_technique_t *tech = gs_effect_get_technique(f->effect, "RCAS");
-	if (!tech)
+	if (!tech) {
+		render_failed(f, "FSR 1 (Technique RCAS fehlt, veraltete Effect-Datei?)");
+		draw_plain(easu_tex, f->out_w, f->out_h);
 		return;
+	}
 
 	const bool prev_srgb = gs_framebuffer_srgb_enabled();
 	gs_enable_framebuffer_srgb(false);
@@ -993,8 +1039,14 @@ static void render_fsrcnnx(struct fsr1_filter *f, struct fsrcnnx_net *n)
 		src_ok = true;
 	}
 	gs_texture_t *src = src_ok ? gs_texrender_get_texture(n->src) : NULL;
-	if (!src)
+	if (!src) {
+		render_failed(f, "FSRCNNX (Quellbild)");
+		n->failed = true;
+		if (!src_ok)
+			obs_source_process_filter_end(f->context, obs_get_base_effect(OBS_EFFECT_DEFAULT), f->out_w,
+						      f->out_h);
 		return;
+	}
 
 	const bool prev_srgb = gs_framebuffer_srgb_enabled();
 	gs_enable_framebuffer_srgb(false);
@@ -1043,6 +1095,11 @@ static void render_fsrcnnx(struct fsr1_filter *f, struct fsrcnnx_net *n)
 		}
 		gs_technique_end(tech);
 		gs_blend_state_pop();
+	} else {
+		/* Zwischenbild oder Technique fehlt: Quelle zeigen, ab dem nächsten Frame FSR 1 */
+		render_failed(f, "FSRCNNX");
+		n->failed = true;
+		draw_plain(src, f->out_w, f->out_h);
 	}
 	gs_enable_framebuffer_srgb(prev_srgb);
 }
