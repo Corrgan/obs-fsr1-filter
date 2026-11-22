@@ -26,6 +26,13 @@ sampler_state point_clamp {
 	AddressV  = Clamp;
 };
 
+// Nur für den Alphakanal (Transparenz der Quelle bilinear mitnehmen)
+sampler_state linear_clamp {
+	Filter    = Linear;
+	AddressU  = Clamp;
+	AddressV  = Clamp;
+};
+
 struct VertData {
 	float4 pos : POSITION;
 	float2 uv  : TEXCOORD0;
@@ -206,7 +213,8 @@ float4 PSEasu(VertData v_in) : TARGET
 
 	// Normalisieren und Dering.
 	float3 pix = min(max4, max(min4, aC / aW));
-	return float4(pix, 1.0);
+	// Alpha der Quelle bilinear übernehmen (sonst werden transparente Bereiche schwarz)
+	return float4(pix, image.Sample(linear_clamp, v_in.uv).a);
 }
 
 // ---------------------------------------------------------------------
@@ -266,7 +274,8 @@ float4 PSRcas(VertData v_in) : TARGET
 
 	float rcpL = 1.0 / (4.0 * lobe + 1.0);
 	float3 pix = (lobe * b + lobe * d + lobe * h + lobe * f + e) * rcpL;
-	return float4(saturate(pix), 1.0);
+	// Alpha aus dem EASU-Ergebnis (Mittelpixel) durchreichen
+	return float4(saturate(pix), image.Sample(point_clamp, (sp + 0.5) / output_size).a);
 }
 
 technique EASU

@@ -312,7 +312,7 @@ def translate_body(body):
             out.append("\thi = hi2 / hi - 0.1;")
             out.append("\tlo = 1.1 - lo2 / lo;")
             out.append("\tres = lerp(res, clamp(res, lo, hi), %s);" % m.group(1))
-            out.append("\treturn float4(saturate(res), 1.0);")
+            out.append("\treturn float4(saturate(res), image.Sample(linear_clamp, v_in.uv).a);")
             i = n
             break
         die("Zeile %d unbekannt: %r" % (i, line))

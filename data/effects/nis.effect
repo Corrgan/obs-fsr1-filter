@@ -20,6 +20,13 @@ sampler_state point_clamp {
 	AddressV  = Clamp;
 };
 
+// Nur für den Alphakanal (Transparenz der Quelle bilinear mitnehmen)
+sampler_state linear_clamp {
+	Filter    = Linear;
+	AddressU  = Clamp;
+	AddressV  = Clamp;
+};
+
 struct VertData {
 	float4 pos : POSITION;
 	float2 uv  : TEXCOORD0;
@@ -351,7 +358,7 @@ float4 PSNis(VertData v_in) : TARGET
 	float y_now = LumaOf(rgb);
 	float corr = op_y - y_now;
 	rgb = saturate(rgb + float3(corr, corr, corr));
-	return float4(rgb, 1.0);
+	return float4(rgb, image.Sample(linear_clamp, v_in.uv).a);
 }
 
 technique NIS
