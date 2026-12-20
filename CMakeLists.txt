@@ -1,4 +1,5 @@
-cmake_minimum_required(VERSION 3.16)
+# C_STANDARD 17 gibt es erst ab CMake 3.21
+cmake_minimum_required(VERSION 3.21)
 
 project(obs-fsr1-filter VERSION 0.2.0 LANGUAGES C)
 

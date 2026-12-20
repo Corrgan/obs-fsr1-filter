@@ -325,7 +325,7 @@ float4 PSRavu(VertData v_in) : TARGET
 	hi = hi2 / hi - 0.1;
 	lo = 1.1 - lo2 / lo;
 	res = lerp(res, clamp(res, lo, hi), 0.800000);
-	return float4(saturate(res), 1.0);
+	return float4(saturate(res), image.Sample(linear_clamp, v_in.uv).a);
 }
 
 technique RAVU

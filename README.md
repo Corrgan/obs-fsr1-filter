@@ -181,9 +181,9 @@ two ways – with both, OBS loads the plugin twice.
 
 ```bash
 cmake -S . -B build && cmake --build build
-mkdir -p ~/.config/obs-studio/plugins/obs-fsr1-filter/bin/64bit
+mkdir -p ~/.config/obs-studio/plugins/obs-fsr1-filter/bin/64bit ~/.config/obs-studio/plugins/obs-fsr1-filter/data
 cp build/obs-fsr1-filter.so ~/.config/obs-studio/plugins/obs-fsr1-filter/bin/64bit/
-cp -r data ~/.config/obs-studio/plugins/obs-fsr1-filter/data
+cp -r data/. ~/.config/obs-studio/plugins/obs-fsr1-filter/data/
 ```
 
 This needs the libobs development files (e.g. `libobs-dev`).
