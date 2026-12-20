@@ -567,39 +567,37 @@ static void log_state(struct fsr1_filter *f)
 	f->logged_out_h = f->out_h;
 }
 
-static inline uint32_t clamp_dim(double v)
-{
-	return fsr_clamp_dim(v, MAX_OUTPUT_DIMENSION);
-}
-
 static void fsr1_tick(void *data, float seconds)
 {
 	UNUSED_PARAMETER(seconds);
 	struct fsr1_filter *f = data;
 
+	/* get_width/get_height lesen out_w/out_h aus der UI bzw. anderen Threads: nie Zwischenwerte
+	 * (z. B. 0) sichtbar machen, sondern lokal rechnen und jedes Feld nur einmal zuweisen. */
 	f->valid = false;
 	f->active = ALGO_FSR1;
-	f->in_w = f->in_h = 0;
-	f->out_w = f->out_h = 0;
 
 	obs_source_t *target = obs_filter_get_target(f->context);
-	if (!target)
+	uint32_t w = target ? obs_source_get_base_width(target) : 0;
+	uint32_t h = target ? obs_source_get_base_height(target) : 0;
+	if (!w || !h) {
+		f->in_w = f->in_h = 0;
+		f->out_w = f->out_h = 0;
 		return;
+	}
 
-	uint32_t w = obs_source_get_base_width(target);
-	uint32_t h = obs_source_get_base_height(target);
-	if (!w || !h)
-		return;
-
+	uint32_t ow, oh;
+	if (f->custom_size && f->custom_w >= 2 && f->custom_h >= 2) {
+		/* Kleiner als die Quelle würde EASU ohne Vorfilter verkleinern (Aliasing/Flimmern). */
+		ow = fsr_custom_dim(f->custom_w, w, MAX_OUTPUT_DIMENSION);
+		oh = fsr_custom_dim(f->custom_h, h, MAX_OUTPUT_DIMENSION);
+	} else {
+		fsr_output_size(w, h, f->factor, MAX_OUTPUT_DIMENSION, &ow, &oh);
+	}
 	f->in_w = w;
 	f->in_h = h;
-
-	if (f->custom_size && f->custom_w >= 2 && f->custom_h >= 2) {
-		f->out_w = clamp_dim((double)f->custom_w);
-		f->out_h = clamp_dim((double)f->custom_h);
-	} else {
-		fsr_output_size(w, h, f->factor, MAX_OUTPUT_DIMENSION, &f->out_w, &f->out_h);
-	}
+	f->out_w = ow;
+	f->out_h = oh;
 
 	f->valid = f->effect && f->easu_target;
 
@@ -690,6 +688,20 @@ static void fsr1_tick(void *data, float seconds)
 			     MAX_OUTPUT_DIMENSION / 2, MAX_OUTPUT_DIMENSION / 2, f->in_w, f->in_h, f->out_w, f->out_h);
 			f->warned_fsrcnnx_range = true;
 		}
+	}
+
+	/* Nicht gewählte FSRCNNX-Netze freigeben (je ~0,4 GB bei 1080p). tried=false, damit ein
+	 * erneutes Wählen das Netz wieder lädt (siehe oben: if (!n->tried) load_fsrcnnx). */
+	const struct fsrcnnx_net *wanted = f->algo == ALGO_FSRCNNX ? &f->fsrcnnx
+					   : f->algo == ALGO_FSRCNNX_HQ ? &f->fsrcnnx_hq : NULL;
+	struct fsrcnnx_net *nets[] = {&f->fsrcnnx, &f->fsrcnnx_hq};
+	for (size_t i = 0; i < sizeof(nets) / sizeof(nets[0]); i++) {
+		if (nets[i] == wanted || !nets[i]->tried)
+			continue;
+		obs_enter_graphics();
+		fsrcnnx_free(nets[i]);
+		obs_leave_graphics();
+		nets[i]->tried = false;
 	}
 
 	if (f->valid)
@@ -1143,16 +1155,14 @@ static void apply_visibility(obs_properties_t *props, obs_data_t *settings)
 	const char *algo = obs_data_get_string(settings, S_ALGO);
 	const bool nis = algo && strcmp(algo, V_ALGO_NIS) == 0;
 	const bool sgsr = algo && strcmp(algo, V_ALGO_SGSR) == 0;
-	/* RAVU und FSRCNNX haben keine eigenen Regler (die Schärfe steckt in den trainierten Gewichten). */
-	const bool fsr = !algo || !*algo || strcmp(algo, V_ALGO_FSR1) == 0;
 	const bool custom = obs_data_get_bool(settings, S_CUSTOM);
 
 	obs_property_set_visible(obs_properties_get(props, S_FACTOR), !custom);
 	obs_property_set_visible(obs_properties_get(props, S_WIDTH), custom);
 	obs_property_set_visible(obs_properties_get(props, S_HEIGHT), custom);
 
-	obs_property_set_visible(obs_properties_get(props, S_SHARPNESS), fsr);
-	obs_property_set_visible(obs_properties_get(props, S_DENOISE), fsr);
+	/* Die FSR-1-Regler bleiben immer sichtbar: Jeder andere Algorithmus fällt bei unpassender
+	 * Skalierung (NIS außerhalb 1x-2x, RAVU/SGSR/FSRCNNX ohne Vergrößerung) auf FSR 1 zurück. */
 	obs_property_set_visible(obs_properties_get(props, S_NIS_SHARPNESS), nis);
 	obs_property_set_visible(obs_properties_get(props, S_SGSR_SHARPNESS), sgsr);
 }

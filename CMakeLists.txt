@@ -1,13 +1,16 @@
 # C_STANDARD 17 gibt es erst ab CMake 3.21
 cmake_minimum_required(VERSION 3.21)
 
-project(obs-fsr1-filter VERSION 0.2.1 LANGUAGES C)
+project(obs-fsr1-filter VERSION 0.2.2 LANGUAGES C)
 
 find_package(libobs REQUIRED)
 
 add_library(${PROJECT_NAME} MODULE src/plugin.c)
 
-target_link_libraries(${PROJECT_NAME} PRIVATE OBS::libobs m)
+target_link_libraries(${PROJECT_NAME} PRIVATE OBS::libobs)
+if(NOT MSVC)
+  target_link_libraries(${PROJECT_NAME} PRIVATE m)
+endif()
 
 set_target_properties(
   ${PROJECT_NAME}
@@ -16,7 +19,19 @@ set_target_properties(
              C_STANDARD_REQUIRED ON
              C_VISIBILITY_PRESET hidden)
 
-target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -Wno-unused-parameter)
+if(NOT MSVC)
+  target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -Wno-unused-parameter)
+endif()
+
+# Selbsttest ohne libobs: ctest
+enable_testing()
+add_executable(test_output_size tests/test_output_size.c)
+target_include_directories(test_output_size PRIVATE src)
+set_target_properties(test_output_size PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON)
+if(NOT MSVC)
+  target_compile_options(test_output_size PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME output_size COMMAND test_output_size)
 
 # Installationspfade im "klassischen" OBS-Layout, das auch die Flatpak-
 # Erweiterungen (/app/plugins/<Name>/...) nutzen:

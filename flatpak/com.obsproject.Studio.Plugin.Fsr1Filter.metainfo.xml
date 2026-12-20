@@ -23,6 +23,14 @@
   </developer>
   <url type="homepage">https://github.com/Corrgan/obs-fsr1-filter</url>
   <releases>
+    <release version="0.2.2" date="2026-12-20">
+      <description>
+        <p>Fixes: a fixed output size is never smaller than the source; unused FSRCNNX
+        networks free their GPU memory; output and input sizes are computed once per tick
+        (no race with get_width/get_height); the FSR 1 sharpness slider stays visible.
+        Build: libm and warning flags only outside MSVC; output size test runs via ctest.</p>
+      </description>
+    </release>
     <release version="0.2.1" date="2026-12-20">
       <description>
         <p>Fixes: FSR 1, NIS and RAVU keep the source alpha channel; the scale factor is
