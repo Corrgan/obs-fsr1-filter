@@ -588,8 +588,9 @@ static void fsr1_tick(void *data, float seconds)
 
 	uint32_t ow, oh;
 	if (f->custom_size && f->custom_w >= 2 && f->custom_h >= 2) {
-		ow = fsr_clamp_dim((double)f->custom_w, MAX_OUTPUT_DIMENSION);
-		oh = fsr_clamp_dim((double)f->custom_h, MAX_OUTPUT_DIMENSION);
+		/* Kleiner als die Quelle würde EASU ohne Vorfilter verkleinern (Aliasing/Flimmern). */
+		ow = fsr_custom_dim(f->custom_w, w, MAX_OUTPUT_DIMENSION);
+		oh = fsr_custom_dim(f->custom_h, h, MAX_OUTPUT_DIMENSION);
 	} else {
 		fsr_output_size(w, h, f->factor, MAX_OUTPUT_DIMENSION, &ow, &oh);
 	}

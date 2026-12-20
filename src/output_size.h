@@ -35,3 +35,13 @@ static inline void fsr_output_size(uint32_t w, uint32_t h, double factor, uint32
 	*out_w = fsr_clamp_dim((double)w * factor, max_dim);
 	*out_h = fsr_clamp_dim((double)h * factor, max_dim);
 }
+
+/*
+ * Feste Ausgabegröße einer Achse: mindestens die Quellgröße (der Filter hochskaliert nur;
+ * darunter verkleinert EASU ohne Vorfilter und flimmert), höchstens max_dim.
+ */
+static inline uint32_t fsr_custom_dim(uint32_t want, uint32_t src, uint32_t max_dim)
+{
+	uint32_t v = want < src ? src : want;
+	return fsr_clamp_dim((double)v, max_dim);
+}
