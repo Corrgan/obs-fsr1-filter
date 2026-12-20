@@ -690,6 +690,20 @@ static void fsr1_tick(void *data, float seconds)
 		}
 	}
 
+	/* Nicht gewählte FSRCNNX-Netze freigeben (je ~0,4 GB bei 1080p). tried=false, damit ein
+	 * erneutes Wählen das Netz wieder lädt (siehe oben: if (!n->tried) load_fsrcnnx). */
+	const struct fsrcnnx_net *wanted = f->algo == ALGO_FSRCNNX ? &f->fsrcnnx
+					   : f->algo == ALGO_FSRCNNX_HQ ? &f->fsrcnnx_hq : NULL;
+	struct fsrcnnx_net *nets[] = {&f->fsrcnnx, &f->fsrcnnx_hq};
+	for (size_t i = 0; i < sizeof(nets) / sizeof(nets[0]); i++) {
+		if (nets[i] == wanted || !nets[i]->tried)
+			continue;
+		obs_enter_graphics();
+		fsrcnnx_free(nets[i]);
+		obs_leave_graphics();
+		nets[i]->tried = false;
+	}
+
 	if (f->valid)
 		log_state(f);
 }
