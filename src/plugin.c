@@ -567,39 +567,36 @@ static void log_state(struct fsr1_filter *f)
 	f->logged_out_h = f->out_h;
 }
 
-static inline uint32_t clamp_dim(double v)
-{
-	return fsr_clamp_dim(v, MAX_OUTPUT_DIMENSION);
-}
-
 static void fsr1_tick(void *data, float seconds)
 {
 	UNUSED_PARAMETER(seconds);
 	struct fsr1_filter *f = data;
 
+	/* get_width/get_height lesen out_w/out_h aus der UI bzw. anderen Threads: nie Zwischenwerte
+	 * (z. B. 0) sichtbar machen, sondern lokal rechnen und jedes Feld nur einmal zuweisen. */
 	f->valid = false;
 	f->active = ALGO_FSR1;
-	f->in_w = f->in_h = 0;
-	f->out_w = f->out_h = 0;
 
 	obs_source_t *target = obs_filter_get_target(f->context);
-	if (!target)
+	uint32_t w = target ? obs_source_get_base_width(target) : 0;
+	uint32_t h = target ? obs_source_get_base_height(target) : 0;
+	if (!w || !h) {
+		f->in_w = f->in_h = 0;
+		f->out_w = f->out_h = 0;
 		return;
+	}
 
-	uint32_t w = obs_source_get_base_width(target);
-	uint32_t h = obs_source_get_base_height(target);
-	if (!w || !h)
-		return;
-
+	uint32_t ow, oh;
+	if (f->custom_size && f->custom_w >= 2 && f->custom_h >= 2) {
+		ow = fsr_clamp_dim((double)f->custom_w, MAX_OUTPUT_DIMENSION);
+		oh = fsr_clamp_dim((double)f->custom_h, MAX_OUTPUT_DIMENSION);
+	} else {
+		fsr_output_size(w, h, f->factor, MAX_OUTPUT_DIMENSION, &ow, &oh);
+	}
 	f->in_w = w;
 	f->in_h = h;
-
-	if (f->custom_size && f->custom_w >= 2 && f->custom_h >= 2) {
-		f->out_w = clamp_dim((double)f->custom_w);
-		f->out_h = clamp_dim((double)f->custom_h);
-	} else {
-		fsr_output_size(w, h, f->factor, MAX_OUTPUT_DIMENSION, &f->out_w, &f->out_h);
-	}
+	f->out_w = ow;
+	f->out_h = oh;
 
 	f->valid = f->effect && f->easu_target;
 
