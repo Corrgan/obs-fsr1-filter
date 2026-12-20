@@ -23,6 +23,13 @@
   </developer>
   <url type="homepage">https://github.com/Corrgan/obs-fsr1-filter</url>
   <releases>
+    <release version="0.2.1" date="2026-12-20">
+      <description>
+        <p>Fixes: FSR 1, NIS and RAVU keep the source alpha channel; the scale factor is
+        clamped for both axes together; render errors are logged and the source stays visible.
+        Requires CMake 3.21.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-11-18">
       <description>
         <p>New algorithms: Snapdragon Game Super Resolution 1 (SGSR) and the FSRCNNX neural

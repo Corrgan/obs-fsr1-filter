@@ -212,8 +212,7 @@ Other graphics backends (Direct3D, Metal) have not been tried.
   also says "(gewählt: …, Rückfall)" (selected: …, fallback).
 - FSR 1 works in gamma space. The filter deliberately does not set the `OBS_SOURCE_SRGB` flag, so
   that OBS runs it that way.
-- FSR 1, NIS and RAVU do not keep the source's alpha (the output is opaque); SGSR and FSRCNNX
-  take alpha from the source. For webcams this does not matter.
+- All algorithms keep the source's alpha channel (since 0.2.1).
 - With heavily compressed webcam images (MJPEG), block noise is amplified as well. In that case
   lower the sharpness and keep "Reduce noise while sharpening" enabled.
 - Assumption in the Flatpak build: the `com.obsproject.Studio` runtime ships libobs headers and
