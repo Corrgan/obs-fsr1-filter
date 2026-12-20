@@ -23,6 +23,16 @@ if(NOT MSVC)
   target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -Wno-unused-parameter)
 endif()
 
+# Selbsttest ohne libobs: ctest
+enable_testing()
+add_executable(test_output_size tests/test_output_size.c)
+target_include_directories(test_output_size PRIVATE src)
+set_target_properties(test_output_size PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON)
+if(NOT MSVC)
+  target_compile_options(test_output_size PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME output_size COMMAND test_output_size)
+
 # Installationspfade im "klassischen" OBS-Layout, das auch die Flatpak-
 # Erweiterungen (/app/plugins/<Name>/...) nutzen:
 #   <prefix>/lib/obs-plugins/obs-fsr1-filter.so
