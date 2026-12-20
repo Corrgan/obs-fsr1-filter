@@ -7,7 +7,10 @@ find_package(libobs REQUIRED)
 
 add_library(${PROJECT_NAME} MODULE src/plugin.c)
 
-target_link_libraries(${PROJECT_NAME} PRIVATE OBS::libobs m)
+target_link_libraries(${PROJECT_NAME} PRIVATE OBS::libobs)
+if(NOT MSVC)
+  target_link_libraries(${PROJECT_NAME} PRIVATE m)
+endif()
 
 set_target_properties(
   ${PROJECT_NAME}
@@ -16,7 +19,9 @@ set_target_properties(
              C_STANDARD_REQUIRED ON
              C_VISIBILITY_PRESET hidden)
 
-target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -Wno-unused-parameter)
+if(NOT MSVC)
+  target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -Wno-unused-parameter)
+endif()
 
 # Installationspfade im "klassischen" OBS-Layout, das auch die Flatpak-
 # Erweiterungen (/app/plugins/<Name>/...) nutzen:
