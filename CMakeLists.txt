@@ -1,7 +1,7 @@
 # C_STANDARD 17 gibt es erst ab CMake 3.21
 cmake_minimum_required(VERSION 3.21)
 
-project(obs-fsr1-filter VERSION 0.2.1 LANGUAGES C)
+project(obs-fsr1-filter VERSION 0.2.2 LANGUAGES C)
 
 find_package(libobs REQUIRED)
 
