@@ -1155,16 +1155,14 @@ static void apply_visibility(obs_properties_t *props, obs_data_t *settings)
 	const char *algo = obs_data_get_string(settings, S_ALGO);
 	const bool nis = algo && strcmp(algo, V_ALGO_NIS) == 0;
 	const bool sgsr = algo && strcmp(algo, V_ALGO_SGSR) == 0;
-	/* RAVU und FSRCNNX haben keine eigenen Regler (die Schärfe steckt in den trainierten Gewichten). */
-	const bool fsr = !algo || !*algo || strcmp(algo, V_ALGO_FSR1) == 0;
 	const bool custom = obs_data_get_bool(settings, S_CUSTOM);
 
 	obs_property_set_visible(obs_properties_get(props, S_FACTOR), !custom);
 	obs_property_set_visible(obs_properties_get(props, S_WIDTH), custom);
 	obs_property_set_visible(obs_properties_get(props, S_HEIGHT), custom);
 
-	obs_property_set_visible(obs_properties_get(props, S_SHARPNESS), fsr);
-	obs_property_set_visible(obs_properties_get(props, S_DENOISE), fsr);
+	/* Die FSR-1-Regler bleiben immer sichtbar: Jeder andere Algorithmus fällt bei unpassender
+	 * Skalierung (NIS außerhalb 1x-2x, RAVU/SGSR/FSRCNNX ohne Vergrößerung) auf FSR 1 zurück. */
 	obs_property_set_visible(obs_properties_get(props, S_NIS_SHARPNESS), nis);
 	obs_property_set_visible(obs_properties_get(props, S_SGSR_SHARPNESS), sgsr);
 }
